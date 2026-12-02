@@ -75,9 +75,23 @@ export function findReferences(text) {
     if (inMarkdown(match.index)) continue;
     if (quotedSpans.some(([start, end]) => match.index >= start && match.index < end)) continue;
     if (inUrl(match.index)) continue;
-    const token = match[0].replace(/[.,;!?]+$/, '');
-    const reference = parseFileReference(token);
-    if (reference) results.push({ index: match.index, text: token, reference });
+    // Labels can touch an absolute path: 历史归档：/home/... or 草稿：C:/...
+    // Only inspect text before the first path separator. A colon in a drive
+    // or URI scheme belongs to the target, as does punctuation inside a path.
+    const label = match[0].match(/^[^:/\\?#]*?(?:[：（）]|[^\x00-\x7f]:)(?=\/(?!\/)|[a-z]:[/\\]|file:\/\/)/i);
+    const index = match.index + (label?.[0].length ?? 0);
+    let token = match[0].slice(index - match.index).replace(/[.,;!?]+$/, '');
+    let reference = parseFileReference(token);
+    if (!reference && token.length <= 4096) {
+      // Prefer a complete filename (it can contain punctuation). If prose
+      // follows a document, stop at the punctuation after the valid target.
+      for (const boundary of token.matchAll(/[（），。；！？、]/g)) {
+        const prefix = token.slice(0, boundary.index);
+        reference = parseFileReference(prefix);
+        if (reference) { token = prefix; break; }
+      }
+    }
+    if (reference) results.push({ index, text: token, reference });
   }
   return results.filter(result => !inUrl(result.index)).sort((a, b) => a.index - b.index);
 }

@@ -82,11 +82,38 @@ test('soft-wrapped quoted paths keep meaningful spaces', () => {
   assert.equal(links[0].text, '"/tmp/my-    notes.md"');
 });
 
+test('Chinese prose around a padded file URI stays outside its clickable range', () => {
+  const uri = 'file://server/mnt/FAST/my%20project/ui-';
+  const suffix = 'components/SKILL.md';
+  const lines = ['分类表：' + uri + '   ', '     ' + suffix + '（独立审阅）'];
+  for (const wrapped of [[], [1]]) {
+    const terminal = fixture(lines, 100, wrapped);
+    for (const y of [1, 2]) {
+      const [link] = wrappedReferences(terminal, y);
+      assert.equal(link.text, uri + suffix);
+      assert.deepEqual(link.reference, { path: '/mnt/FAST/my project/ui-components/SKILL.md', authority: 'server', scheme: 'file' });
+      assert.deepEqual(link.range, { start: { x: 5, y: 1 }, end: { x: 5 + suffix.length, y: 2 } });
+    }
+  }
+});
+
 test('padding-only soft rows are transparent but blank paragraphs are not', () => {
   const lines = ['/tmp/research/ISS-  ', '     ', '  15_handoff.md'];
   for (const y of [1,3]) assert.equal(wrappedReferences(fixture(lines,30,[1]),y)[0]?.reference.path,'/tmp/research/ISS-15_handoff.md');
   assert.deepEqual(wrappedReferences(fixture(lines,30),1),[]);
   assert.deepEqual(wrappedReferences(fixture(lines,30),3),[]);
+});
+
+test('wrapped draft and archive paths start at /home on both clickable fragments', () => {
+  const prefix = '/home/pb/.gemini/antigravity-cli/brain/bfd5ae85-64b6-497e-997b-6b42347d4add/scratch/triage-skill-';
+  for (const [label, tail] of [['• 重构后 v2 草稿：', 'draft/SKILL.md'], ['• v1 历史归档：', 'draft/archive/SKILL.v1.md']]) {
+    const terminal = fixture([label + prefix + '   ', '  ' + tail], 140);
+    for (const y of [1, 2]) {
+      const links = wrappedReferences(terminal, y);
+      assert.deepEqual(links.map(link => link.reference.path), [prefix + tail]);
+      assert.equal(links[0].range.start.x, label.length + 1);
+    }
+  }
 });
 
 test('agy word wraps at path hyphens before the margin, including two paths in one paragraph', () => {

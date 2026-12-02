@@ -75,6 +75,32 @@ const path = require('node:path');
         await page.keyboard.down('Shift'); await page.mouse.click(cell.x, cell.y); await page.keyboard.up('Shift');
         assert.deepEqual(await page.evaluate(() => opened), [updated], 'Shift remains selection');
       }
+      // Replay the two Chinese-labelled paths with real wide cells and mouse
+      // tracking. Verify the label is inert and both link fragments activate.
+      const prefix = '/home/pb/.gemini/antigravity-cli/brain/bfd5ae85-64b6-497e-997b-6b42347d4add/scratch/triage-skill-';
+      for (const [label, tail] of [['• 重构后 v2 草稿：', 'draft/SKILL.md'], ['• v1 历史归档：', 'draft/archive/SKILL.v1.md']]) {
+        const slash = await page.evaluate(async ({ label, prefix, tail }) => {
+          t.resize(128, 10); opened = []; input = [];
+          await new Promise(done => t.write('\x1b[2J\x1b[H' + label + prefix + '  \r\n  ' + tail, done));
+          const buffer = t.buffer.active, line = buffer.getLine(buffer.viewportY);
+          for (let x = 0; x < t.cols; x++) if (line.getCell(x).getChars() === '/') return x;
+          throw Error('Missing slash in terminal');
+        }, { label, prefix, tail });
+        const box = await page.locator('.xterm-screen').boundingBox();
+        const clickCell = async (x, y) => {
+          const px = box.x + (x + .5) * box.width / 128, py = box.y + (y + .5) * box.height / 10;
+          await page.mouse.move(px, py);
+          await page.mouse.click(px, py);
+        };
+        await clickCell(slash - 2, 0);
+        assert.deepEqual(await page.evaluate(() => opened), [], 'label must not activate');
+        for (const [x, y] of [[slash, 0], [4, 1]]) {
+          await page.mouse.move(box.x + (x + .5) * box.width / 128, box.y + (y + .5) * box.height / 10);
+          await page.locator('.xterm-cursor-pointer').waitFor();
+          await clickCell(x, y);
+        }
+        assert.deepEqual(await page.evaluate(() => opened), [prefix + tail, prefix + tail]);
+      }
       assert.deepEqual(errors, []);
       console.log(`PASS: ${format} soft/margin/agy/padded wrapped paths and URLs, both fragments, partial-row redraws, Shift selection and no PTY mouse input`);
       await page.close();

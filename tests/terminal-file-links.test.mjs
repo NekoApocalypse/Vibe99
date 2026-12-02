@@ -80,6 +80,36 @@ test('extremely long wrapped logical lines yield no links instead of truncated p
   assert.deepEqual(f.links(17), []);
 });
 
+test('Chinese file labels respect supported formats, URL boundaries and filename punctuation', () => {
+  const f = terminalFor('分类表：file:///项目/设计（初稿）.md。 /tmp/pilot.md（说明） ' +
+    '代码：file:///tmp/app.css https://host/q?x=标签：file:///tmp/wrong.md', 160);
+  registerTerminalFileLinks(f.terminal, () => {});
+  assert.deepEqual(f.links().map(link => link.text), ['file:///项目/设计（初稿）.md', '/tmp/pilot.md']);
+});
+
+test('a prose label ends at the absolute path; legitimate relative paths keep their first component', () => {
+  for (const [label, target] of [
+    ['• 重构后 v2 草稿：', '/home/pb/triage-skill-draft/SKILL.md'],
+    ['• v1 历史归档：', '/home/pb/triage-skill-draft/archive/SKILL.v1.md'],
+    ['• v1 历史归档: ', '/home/pb/triage-skill-draft/archive/SKILL.v1.md'],
+    ['• v1 历史归档:', '/home/pb/triage-skill-draft/archive/SKILL.v1.md'],
+    ['备忘（已归档）', '/home/pb/notes.md'],
+    ['草稿：', 'C:/work/SKILL.md'],
+    ['', '历史归档/SKILL.v1.md'],
+    ['', '/home/目录：/档案.md'],
+    ['', 'C:/plan.md'],
+  ]) {
+    const f = terminalFor(label + target);
+    const opened = [];
+    registerTerminalFileLinks(f.terminal, ref => opened.push(ref.path));
+    const links = f.links();
+    assert.deepEqual(links.map(link => link.text), [target], label + target);
+    assert.equal(links[0].range.start.x, label.length + 1);
+    links[0].activate({ button: 0, preventDefault() {}, stopPropagation() {} });
+    assert.deepEqual(opened, [target]);
+  }
+});
+
 test('Markdown labels open their destination, with no duplicate or web-label file links', () => {
   const f = terminalFor('[plan.md](/absolute/project/actual.md:4) [remote.md](https://example.com/remote.md) [space](<docs/my plan.md>) https://host/[label](wrong.md)', 180);
   const opened = [];
